@@ -7,7 +7,25 @@ let sharedInFlightPromise: Promise<GooglePlaceApiResponse> | null = null;
 let lastResolvedPayload: GooglePlaceApiResponse | null = null;
 let lastFailedStatus: number | null = null;
 
+function isStaticPagesEnvironment(): boolean {
+  if (import.meta.env.VITE_STATIC_HOST === 'true') return true;
+  if (typeof window !== 'undefined' && window.location.hostname.endsWith('.github.io')) {
+    return true;
+  }
+  return false;
+}
+
 async function requestGooglePlace(force = false): Promise<GooglePlaceApiResponse> {
+  if (isStaticPagesEnvironment()) {
+    return {
+      status: 'unconfigured',
+      quotaExceeded: false,
+      message: 'Live Google Places API sync requires a Node/Express server host.',
+      listingUrl: BUSINESS_INFO.googleMapsListingUrl,
+      place: null,
+    };
+  }
+
   if (!force && lastResolvedPayload) {
     return lastResolvedPayload;
   }
