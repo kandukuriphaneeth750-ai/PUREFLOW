@@ -1,6 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {
-  APIProvider,
   AdvancedMarker,
   InfoWindow,
   Map as GoogleMap,
@@ -159,23 +158,21 @@ export function GoogleMapSection({place}: GoogleMapSectionProps) {
           {/* Interactive Google Map Canvas (explicit height container, works on both Cloud Run & GitHub Pages) */}
           <div className="lg:col-span-7 rounded-2xl overflow-hidden border border-white/12 bg-[#0B1F36] h-[360px] sm:h-[430px] lg:h-auto lg:min-h-[440px] relative">
             {useInteractiveJsSdk ? (
-              <APIProvider apiKey={MAPS_API_KEY} language="en" region="IN">
-                <GoogleMap
-                  defaultCenter={location}
-                  defaultZoom={16}
-                  mapId={MAP_ID}
-                  gestureHandling="cooperative"
-                  internalUsageAttributionIds={[GMP_ATTRIBUTION_ID]}
-                  className="w-full h-full"
-                >
-                  <OfficeMapMarker
-                    position={location}
-                    businessName={businessName}
-                    address={verifiedAddress}
-                    directionsUri={directionsUri}
-                  />
-                </GoogleMap>
-              </APIProvider>
+              <GoogleMap
+                defaultCenter={location}
+                defaultZoom={16}
+                mapId={MAP_ID}
+                gestureHandling="cooperative"
+                internalUsageAttributionIds={[GMP_ATTRIBUTION_ID]}
+                className="w-full h-full"
+              >
+                <OfficeMapMarker
+                  position={location}
+                  businessName={businessName}
+                  address={verifiedAddress}
+                  directionsUri={directionsUri}
+                />
+              </GoogleMap>
             ) : shouldRenderMap ? (
               <iframe
                 title="PureFlow Drain Cleaning & Pressure Washing Services on Google Maps"

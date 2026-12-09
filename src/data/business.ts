@@ -32,59 +32,6 @@ export const VERIFIED_OFFICE_LOCATION = {
     'https://www.google.com/maps/embed?origin=mfe&pb=!1m3!2m1!1sPureFlow+Drain+Cleaning+%26+Pressure+Washing+Services,+Kukatpally,+Hyderabad!6i16!3m1!1sen!5m1!1sen',
 } as const;
 
-export interface ShowcaseGalleryItem {
-  id: string;
-  src: string;
-  title: string;
-  caption: string;
-  alt: string;
-}
-
-export const SHOWCASE_GALLERY_ITEMS: ShowcaseGalleryItem[] = [
-  {
-    id: 'showcase-hydro-jetting',
-    src: serviceDrainJettingImg,
-    title: 'High-Pressure Drain Hydro-Jetting',
-    caption: 'Precision stainless jetting nozzles engineered to flush grease, silt, and clogs.',
-    alt: 'Stainless steel hydro-jetting nozzle flushing a clean drainage channel',
-  },
-  {
-    id: 'showcase-driveway-wash',
-    src: serviceDrivewayWashImg,
-    title: 'Driveway & Paver Pressure Washing',
-    caption: 'Deep exterior surface washing for interlocking pavers, ramps, and parking bays.',
-    alt: 'High-pressure washer cleaning a contemporary stone paver driveway',
-  },
-  {
-    id: 'showcase-exterior-stone',
-    src: serviceExteriorFacadeImg,
-    title: 'Granite Steps & Courtyard Restoration',
-    caption: 'Surface-safe pressure cleaning for monsoon algae, moss, and outdoor walkways.',
-    alt: 'Technician pressure washing modern residential granite steps and courtyard walkway',
-  },
-  {
-    id: 'showcase-sewer-equipment',
-    src: serviceSewerEquipmentImg,
-    title: 'Commercial Sewer Line Jetting Gear',
-    caption: 'Heavy-duty hose reels and machined brass nozzles built for main-line clearing.',
-    alt: 'Industrial high-pressure drain cleaning hose reel and machined brass jetting nozzles',
-  },
-  {
-    id: 'showcase-drain-flow',
-    src: aboutPureflowCraftImg,
-    title: 'Restored Clear Drainage Flow',
-    caption: 'Clean, unobstructed floor drains and exterior channels across Hyderabad properties.',
-    alt: 'Clean water flowing smoothly through a brushed stainless-steel architectural floor drain',
-  },
-  {
-    id: 'showcase-emergency-night',
-    src: heroPressureWaterImg,
-    title: '24/7 High-Pressure Response',
-    caption: 'Day-and-night drain cleaning and surface washing support across Greater Hyderabad.',
-    alt: 'High-pressure crystalline water jet cleaning wet architectural stone in deep midnight lighting',
-  },
-];
-
 export function buildWhatsAppUrl(message?: string): string {
   const text = (message || BUSINESS_INFO.defaultWhatsappMessage).trim();
   return `${BUSINESS_INFO.whatsappBaseUrl}?text=${encodeURIComponent(text)}`;

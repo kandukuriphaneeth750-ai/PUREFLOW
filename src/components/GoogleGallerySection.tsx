@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useMapsLibrary} from '@vis.gl/react-google-maps';
 import {AnimatePresence, motion, useReducedMotion} from 'motion/react';
 import {
   Camera,
@@ -10,88 +11,211 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import {BUSINESS_INFO, SHOWCASE_GALLERY_ITEMS} from '../data/business';
-import type {GooglePlaceDetails} from '../types/googlePlace';
+import {BUSINESS_INFO, VERIFIED_OFFICE_LOCATION} from '../data/business';
+import type {GooglePlaceDetails, GooglePlacePhoto} from '../types/googlePlace';
 import {SafeImage} from './SafeImage';
 import {ScrollRevealCopy, ScrollRevealHeading} from './ScrollRevealText';
+
+const GMP_ATTRIBUTION_ID = 'gmp_mcp_codeassist_v1_aistudio';
 
 interface GoogleGallerySectionProps {
   place: GooglePlaceDetails | null;
   isLoading: boolean;
   status: string;
+  hasMapsSdk: boolean;
   onRefresh: () => void;
 }
 
-interface UnifiedGalleryItem {
-  id: string;
-  thumbUrl: string;
-  fullUrl: string;
-  alt: string;
-  title?: string;
-  caption?: string;
-  isLiveGoogle: boolean;
-  authorName?: string;
-  authorUri?: string;
+function GoogleWordmark() {
+  return (
+    <span className="inline-flex items-center font-semibold tracking-tight text-sm" aria-label="Google">
+      <span className="text-[#4285F4]">G</span>
+      <span className="text-[#EA4335]">o</span>
+      <span className="text-[#FBBC05]">o</span>
+      <span className="text-[#4285F4]">g</span>
+      <span className="text-[#34A853]">l</span>
+      <span className="text-[#EA4335]">e</span>
+    </span>
+  );
+}
+
+interface PlacesUiKitPhotoCardProps {
+  placeId: string;
+  onWidgetError: () => void;
+}
+
+/**
+ * Imperatively mounts Google's official Places UI Kit <gmp-place-details> web component
+ * (per CF8) so verified Google Business photos with interactive lightbox render even when
+ * the standalone Place Photos REST media endpoint hits demo-key quota limits.
+ */
+function PlacesUiKitPhotoCard({placeId, onWidgetError}: PlacesUiKitPhotoCardProps) {
+  const placesLibrary = useMapsLibrary('places');
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const onErrorRef = useRef(onWidgetError);
+  const [widgetLoaded, setWidgetLoaded] = useState(false);
+
+  useEffect(() => {
+    onErrorRef.current = onWidgetError;
+  }, [onWidgetError]);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!placesLibrary || !host || !placeId) return;
+
+    let cancelled = false;
+    setWidgetLoaded(false);
+    host.innerHTML = '';
+
+    const detailsEl = document.createElement('gmp-place-details') as HTMLElement & {
+      internalUsageAttributionIds?: string[];
+    };
+    detailsEl.setAttribute('internal-usage-attribution-ids', GMP_ATTRIBUTION_ID);
+    detailsEl.internalUsageAttributionIds = [GMP_ATTRIBUTION_ID];
+    detailsEl.style.width = '100%';
+    detailsEl.style.maxWidth = '400px';
+    detailsEl.style.height = '430px';
+    detailsEl.style.border = 'none';
+    detailsEl.style.margin = '0 auto';
+    detailsEl.style.display = 'block';
+    detailsEl.style.colorScheme = 'light';
+
+    const requestEl = document.createElement('gmp-place-details-place-request') as HTMLElement & {
+      place?: string;
+    };
+    requestEl.setAttribute('place', placeId);
+    requestEl.place = placeId;
+
+    const mediaEl = document.createElement('gmp-place-media');
+    mediaEl.setAttribute('lightbox-preferred', '');
+
+    const nameEl = document.createElement('gmp-place-name');
+    const ratingEl = document.createElement('gmp-place-rating');
+    const addressEl = document.createElement('gmp-place-address');
+    const hoursEl = document.createElement('gmp-place-opening-hours');
+    const attributionEl = document.createElement('gmp-place-attribution');
+    attributionEl.setAttribute('light-scheme-color', 'gray');
+    attributionEl.setAttribute('dark-scheme-color', 'white');
+
+    detailsEl.appendChild(requestEl);
+    detailsEl.appendChild(mediaEl);
+    detailsEl.appendChild(nameEl);
+    detailsEl.appendChild(ratingEl);
+    detailsEl.appendChild(addressEl);
+    detailsEl.appendChild(hoursEl);
+    detailsEl.appendChild(attributionEl);
+
+    const handleLoad = () => {
+      if (!cancelled) setWidgetLoaded(true);
+    };
+    const handleError = () => {
+      if (!cancelled) onErrorRef.current();
+    };
+
+    detailsEl.addEventListener('gmp-load', handleLoad);
+    detailsEl.addEventListener('gmp-error', handleError);
+    host.appendChild(detailsEl);
+
+    return () => {
+      cancelled = true;
+      detailsEl.removeEventListener('gmp-load', handleLoad);
+      detailsEl.removeEventListener('gmp-error', handleError);
+      host.innerHTML = '';
+    };
+  }, [placesLibrary, placeId]);
+
+  return (
+    <div className="relative w-full min-h-[430px] flex items-center justify-center bg-[#F8FBFF]">
+      {!widgetLoaded ? (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-xs text-[#061525]/60 pointer-events-none">
+          <div className="w-7 h-7 rounded-full border-2 border-[#0077FF] border-t-transparent animate-spin" />
+          <span>Loading live Google Business photo card…</span>
+        </div>
+      ) : null}
+      <div ref={hostRef} className="w-full flex justify-center" />
+    </div>
+  );
 }
 
 export function GoogleGallerySection({
   place,
   isLoading,
   status,
+  hasMapsSdk,
   onRefresh,
 }: GoogleGallerySectionProps) {
   const prefersReducedMotion = useReducedMotion();
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const [sectionInView, setSectionInView] = useState(false);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [zoomed, setZoomed] = useState(false);
-  const [failedGoogleIds, setFailedGoogleIds] = useState<Record<string, true>>({});
+  const [failedPhotoIds, setFailedPhotoIds] = useState<Record<string, true>>({});
+  const [uiKitFailed, setUiKitFailed] = useState(false);
   const touchStartX = useRef<number | null>(null);
 
-  const rawGooglePhotos = place?.photos ?? [];
+  const rawPhotos: GooglePlacePhoto[] = place?.photos ?? [];
   const photosUri = place?.links.photosUri || BUSINESS_INFO.googleMapsListingUrl;
+  const placeUri = place?.googleMapsUri || BUSINESS_INFO.googleMapsListingUrl;
+  const verifiedPlaceId = place?.id || VERIFIED_OFFICE_LOCATION.placeId;
 
-  // Reset failed tracking if a fresh set of Google photos arrives
+  // Defer live photo requests until the visitor approaches #gallery
   useEffect(() => {
-    setFailedGoogleIds({});
-  }, [place?.id, rawGooglePhotos.length]);
+    const el = sectionRef.current;
+    if (!el || sectionInView) return;
 
-  const workingGoogleItems: UnifiedGalleryItem[] = useMemo(
-    () =>
-      rawGooglePhotos
-        .filter((photo) => !failedGoogleIds[photo.id])
-        .map((photo, idx) => ({
-          id: photo.id,
-          thumbUrl: photo.thumbUrl,
-          fullUrl: photo.fullUrl,
-          alt: `PureFlow verified Google Business photo ${idx + 1}`,
-          isLiveGoogle: true,
-          authorName: photo.authorAttributions[0]?.displayName,
-          authorUri: photo.authorAttributions[0]?.uri,
-        })),
-    [rawGooglePhotos, failedGoogleIds]
+    if (typeof IntersectionObserver === 'undefined') {
+      setSectionInView(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setSectionInView(true);
+          observer.disconnect();
+        }
+      },
+      {rootMargin: '280px'}
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [sectionInView]);
+
+  // Reset failed photo tracking whenever a fresh place response arrives
+  useEffect(() => {
+    setFailedPhotoIds({});
+    setUiKitFailed(false);
+  }, [place?.id, rawPhotos.length]);
+
+  const photos = useMemo(
+    () => rawPhotos.filter((photo) => !failedPhotoIds[photo.id]),
+    [rawPhotos, failedPhotoIds]
   );
 
-  const showcaseItems: UnifiedGalleryItem[] = useMemo(
-    () =>
-      SHOWCASE_GALLERY_ITEMS.map((item) => ({
-        id: item.id,
-        thumbUrl: item.src,
-        fullUrl: item.src,
-        alt: item.alt,
-        title: item.title,
-        caption: item.caption,
-        isLiveGoogle: false,
-      })),
-    []
-  );
+  // Deduplicated verified Google photo contributors from live Place Details metadata
+  const verifiedContributors = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Array<{displayName: string; uri?: string; photoUri?: string}> = [];
+    for (const photo of rawPhotos) {
+      for (const attr of photo.authorAttributions) {
+        if (!attr.displayName || seen.has(attr.displayName)) continue;
+        seen.add(attr.displayName);
+        list.push(attr);
+      }
+    }
+    return list;
+  }, [rawPhotos]);
 
-  const showingLiveGoogle = !isLoading && workingGoogleItems.length > 0;
-  const activeItems = showingLiveGoogle ? workingGoogleItems : showcaseItems;
-
-  const markGooglePhotoFailed = useCallback((photoId: string) => {
-    setFailedGoogleIds((prev) => {
+  const markPhotoFailed = useCallback((photoId: string) => {
+    setFailedPhotoIds((prev) => {
       if (prev[photoId]) return prev;
       return {...prev, [photoId]: true};
     });
+  }, []);
+
+  const handleUiKitError = useCallback(() => {
+    setUiKitFailed(true);
   }, []);
 
   const closeLightbox = useCallback(() => {
@@ -100,22 +224,20 @@ export function GoogleGallerySection({
   }, []);
 
   const showPrev = useCallback(() => {
-    if (activeItems.length === 0) return;
+    if (photos.length === 0) return;
     setZoomed(false);
-    setSelectedIdx((prev) =>
-      prev === null ? 0 : (prev - 1 + activeItems.length) % activeItems.length
-    );
-  }, [activeItems.length]);
+    setSelectedIdx((prev) => (prev === null ? 0 : (prev - 1 + photos.length) % photos.length));
+  }, [photos.length]);
 
   const showNext = useCallback(() => {
-    if (activeItems.length === 0) return;
+    if (photos.length === 0) return;
     setZoomed(false);
-    setSelectedIdx((prev) => (prev === null ? 0 : (prev + 1) % activeItems.length));
-  }, [activeItems.length]);
+    setSelectedIdx((prev) => (prev === null ? 0 : (prev + 1) % photos.length));
+  }, [photos.length]);
 
   useEffect(() => {
     if (selectedIdx === null) return;
-    if (selectedIdx >= activeItems.length) {
+    if (selectedIdx >= photos.length) {
       setSelectedIdx(null);
       return;
     }
@@ -126,65 +248,62 @@ export function GoogleGallerySection({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedIdx, activeItems.length, closeLightbox, showPrev, showNext]);
+  }, [selectedIdx, photos.length, closeLightbox, showPrev, showNext]);
 
   const activePhoto =
-    selectedIdx !== null && selectedIdx < activeItems.length ? activeItems[selectedIdx] : null;
-
-  const canRetryLiveSync = status !== 'unconfigured';
+    selectedIdx !== null && selectedIdx < photos.length ? photos[selectedIdx] : null;
+  const canRetrySync = status !== 'unconfigured';
+  const displayPhotoCount = photos.length > 0 ? photos.length : rawPhotos.length;
+  const showPlacesUiKitCard = hasMapsSdk && !uiKitFailed && sectionInView;
 
   return (
-    <section id="gallery" className="bg-[#F5FAFF] text-[#061525] py-20 md:py-28">
+    <section
+      id="gallery"
+      ref={sectionRef}
+      className="bg-[#F5FAFF] text-[#061525] py-20 md:py-28 border-t border-[#061525]/8"
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
+        {/* Header matching GoogleReviewsSection */}
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8 mb-12">
           <div className="max-w-2xl">
             <ScrollRevealCopy>
-              <p className="text-sm font-semibold text-[#0077FF] tracking-tight">
-                {showingLiveGoogle
-                  ? 'Google Business Photo Gallery'
-                  : 'Equipment & Service Gallery'}
-              </p>
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#0077FF]">
+                <span>Live</span>
+                <GoogleWordmark />
+                <span>Business Photos</span>
+              </div>
             </ScrollRevealCopy>
             <ScrollRevealHeading
-              text={
-                showingLiveGoogle
-                  ? 'Verified Photos Directly from Our Google Business Listing'
-                  : 'PureFlow Equipment, Surfaces & Verified Google Photos'
-              }
+              text="Verified Photos from PureFlow’s Google Business Listing"
               className="mt-2 font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#061525] text-balance"
             />
             <ScrollRevealCopy delay={0.12}>
               <p className="mt-3 text-base text-[#061525]/72 leading-relaxed">
-                {showingLiveGoogle
-                  ? 'Retrieved live from PureFlow’s official Google Business profile with photographer attributions. Tap any photo to inspect full screen.'
-                  : 'Explore our high-pressure hydro-jetting and exterior washing showcase below, or open PureFlow’s verified Google Maps listing to view live customer-uploaded photos.'}
+                Project and business photos are loaded directly from PureFlow’s verified Google
+                Business profile via Google Maps Platform with photographer attributions.
               </p>
             </ScrollRevealCopy>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            {!showingLiveGoogle && canRetryLiveSync ? (
-              <button
-                type="button"
-                onClick={onRefresh}
-                className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl border border-[#061525]/15 bg-white hover:border-[#0077FF] text-sm font-semibold text-[#061525] transition-colors whitespace-nowrap"
-              >
-                <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                Refresh Live Photos
-              </button>
-            ) : null}
-            <a
-              href={photosUri}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#061525] hover:bg-[#0077FF] text-[#F5FAFF] text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0077FF]"
-            >
-              <Camera className="w-4 h-4 text-[#00D4E8] shrink-0" aria-hidden="true" />
-              View Photos on Google Maps
-              <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
-            </a>
-          </div>
+          {/* Live Google Photo Count Summary Badge (matches GoogleReviewsSection rating card) */}
+          {displayPhotoCount > 0 ? (
+            <div className="flex items-center gap-5 px-6 py-4 rounded-2xl bg-white border border-[#061525]/10 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <Camera className="w-6 h-6 text-[#0077FF] shrink-0" aria-hidden="true" />
+                <span className="font-display font-mono-tabular text-3xl font-bold text-[#061525] leading-none">
+                  {displayPhotoCount}
+                </span>
+              </div>
+              <div className="h-10 w-px bg-[#061525]/12" aria-hidden="true" />
+              <div className="text-xs text-[#061525]/70">
+                <div className="flex items-center gap-1.5 font-semibold text-[#061525]">
+                  <GoogleWordmark />
+                  <span>Photos</span>
+                </div>
+                <p className="mt-1">Verified Google Maps listing</p>
+              </div>
+            </div>
+          ) : null}
         </div>
 
         {/* Loading State */}
@@ -197,11 +316,11 @@ export function GoogleGallerySection({
               />
             ))}
           </div>
-        ) : (
-          /* Responsive 3-Column Interactive Gallery (Live Google Photos or Showcase Fallback) */
-          <>
+        ) : photos.length > 0 && sectionInView ? (
+          /* Live Verified Google Business Photos Grid */
+          <div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {activeItems.map((photo, idx) => (
+              {photos.map((photo, idx) => (
                 <motion.figure
                   key={photo.id}
                   initial={prefersReducedMotion ? false : {opacity: 0, y: 18}}
@@ -213,85 +332,201 @@ export function GoogleGallerySection({
                   <button
                     type="button"
                     onClick={() => setSelectedIdx(idx)}
-                    aria-label={`Open ${photo.title || `gallery photo ${idx + 1}`} in full screen`}
+                    aria-label={`Open Google Business photo ${idx + 1} in full screen`}
                     className="block w-full text-left overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0077FF] cursor-pointer"
                   >
                     <div className="aspect-[4/3] overflow-hidden bg-[#061525]">
                       <SafeImage
                         src={photo.thumbUrl}
-                        alt={photo.alt}
+                        alt={`PureFlow verified Google Business photo ${idx + 1}`}
                         loading="lazy"
-                        fallbackTitle={photo.title || 'PureFlow Hyderabad'}
-                        onImageError={
-                          photo.isLiveGoogle ? () => markGooglePhotoFailed(photo.id) : undefined
-                        }
+                        onImageError={() => markPhotoFailed(photo.id)}
                         className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
                       />
                     </div>
                   </button>
 
-                  {photo.isLiveGoogle ? (
-                    <figcaption className="px-4 py-3 text-xs text-[#061525]/65 flex items-center justify-between gap-2 border-t border-[#061525]/8">
-                      <span className="truncate">
-                        {photo.authorName ? (
-                          <>
-                            Photo by{' '}
-                            {photo.authorUri ? (
-                              <a
-                                href={photo.authorUri}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="font-medium text-[#061525] underline hover:text-[#0077FF]"
-                              >
-                                {photo.authorName}
-                              </a>
-                            ) : (
-                              <span className="font-medium text-[#061525]">
-                                {photo.authorName}
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          'Verified PureFlow Listing Photo'
-                        )}
-                      </span>
-                      <span className="text-[11px] text-[#061525]/45 shrink-0">Google Maps</span>
-                    </figcaption>
-                  ) : (
-                    <figcaption className="p-4 border-t border-[#061525]/8 flex-1 flex flex-col justify-between">
-                      <div>
-                        <p className="font-display text-sm font-bold text-[#061525]">
-                          {photo.title}
-                        </p>
-                        <p className="mt-1 text-xs text-[#061525]/68 leading-relaxed">
-                          {photo.caption}
-                        </p>
-                      </div>
-                      <p className="mt-2.5 text-[11px] font-medium text-[#0077FF]">
-                        PureFlow Service Showcase · Tap to zoom
-                      </p>
-                    </figcaption>
-                  )}
+                  {/* Required Google Photo Author Attribution */}
+                  <figcaption className="px-4 py-3 text-xs text-[#061525]/65 flex items-center justify-between gap-2 border-t border-[#061525]/8">
+                    <span className="truncate">
+                      {photo.authorAttributions[0] ? (
+                        <>
+                          Photo by{' '}
+                          {photo.authorAttributions[0].uri ? (
+                            <a
+                              href={photo.authorAttributions[0].uri}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-medium text-[#061525] underline hover:text-[#0077FF]"
+                            >
+                              {photo.authorAttributions[0].displayName}
+                            </a>
+                          ) : (
+                            <span className="font-medium text-[#061525]">
+                              {photo.authorAttributions[0].displayName}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        'Verified Google Maps Photo'
+                      )}
+                    </span>
+                    <span className="text-[11px] text-[#061525]/45 shrink-0">Google Maps</span>
+                  </figcaption>
                 </motion.figure>
               ))}
             </div>
 
-            {!showingLiveGoogle ? (
-              <p className="mt-6 text-xs text-[#061525]/60">
-                Displayed images highlight PureFlow’s cleaning services and equipment. For verified
-                customer-uploaded job photos, open our official{' '}
+            {/* Footer Action Bar matching GoogleReviewsSection */}
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+              <p className="text-xs text-[#061525]/55">
+                Photos sourced directly from PureFlow’s official Google Maps listing. Tap any image
+                to zoom.
+              </p>
+              <div className="flex flex-wrap items-center gap-3">
                 <a
                   href={photosUri}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-semibold text-[#0077FF] underline hover:text-[#061525]"
+                  className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#0077FF] hover:bg-[#0066db] text-white text-sm font-semibold whitespace-nowrap transition-colors"
                 >
-                  Google Business Photo Gallery
+                  <Camera className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  View All Photos on Google Maps
+                  <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </a>
-                .
+              </div>
+            </div>
+          </div>
+        ) : showPlacesUiKitCard ? (
+          /* Official Google Places UI Kit Photo Card (<gmp-place-details> with <gmp-place-media lightbox-preferred>) */
+          <div className="rounded-2xl bg-white border border-[#061525]/10 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+            <div className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-[#061525]/10 p-4 sm:p-5 flex items-center justify-center bg-[#F8FBFF]">
+              <PlacesUiKitPhotoCard
+                placeId={verifiedPlaceId}
+                onWidgetError={handleUiKitError}
+              />
+            </div>
+
+            <div className="lg:col-span-7 p-7 sm:p-9 flex flex-col justify-center gap-6">
+              <div>
+                <div className="flex items-center gap-2 text-sm font-semibold text-[#061525]">
+                  <GoogleWordmark />
+                  <span>Business Photos</span>
+                </div>
+
+                {verifiedContributors.length > 0 ? (
+                  <div className="mt-5">
+                    <p className="text-xs font-semibold text-[#061525]/60">
+                      Verified Google Photo Contributors
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2.5">
+                      {verifiedContributors.map((contributor) => (
+                        <a
+                          key={contributor.displayName}
+                          href={contributor.uri || photosUri}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#F5FAFF] border border-[#061525]/10 hover:border-[#0077FF]/40 text-xs font-medium text-[#061525] transition-colors"
+                        >
+                          {contributor.photoUri ? (
+                            <img
+                              src={contributor.photoUri}
+                              alt=""
+                              referrerPolicy="no-referrer"
+                              className="w-5 h-5 rounded-full object-cover shrink-0"
+                            />
+                          ) : null}
+                          <span>{contributor.displayName}</span>
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-[#061525]/8">
+                <a
+                  href={photosUri}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#0077FF] hover:bg-[#0066db] text-white text-sm font-semibold whitespace-nowrap transition-colors"
+                >
+                  <Camera className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  View All Google Photos
+                  <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+                </a>
+                <a
+                  href={placeUri}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl border border-[#061525]/15 hover:bg-[#F5FAFF] text-sm font-semibold text-[#061525] whitespace-nowrap transition-colors"
+                >
+                  Open Google Profile
+                  <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+                </a>
+                {canRetrySync ? (
+                  <button
+                    type="button"
+                    onClick={onRefresh}
+                    className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl border border-[#061525]/15 hover:bg-[#F5FAFF] text-sm font-semibold text-[#061525] whitespace-nowrap transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    Retry Sync
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* Honest Verified Google Business Photos Card — Matches GoogleReviewsSection (Zero Stock Substitutes) */
+          <div className="rounded-2xl bg-white border border-[#061525]/10 p-8 sm:p-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+            <div className="max-w-xl">
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#061525]">
+                <GoogleWordmark />
+                <span>Business Photos</span>
+              </div>
+              <h3 className="mt-2 font-display text-xl font-bold text-[#061525]">
+                View Verified PureFlow Work Photos Directly on Google Maps
+              </h3>
+              <p className="mt-2 text-sm text-[#061525]/70 leading-relaxed">
+                We only display authentic customer and business photos retrieved directly from
+                Google’s official API and never substitute generic stock images. Open PureFlow’s
+                verified Google Business profile to browse real drain cleaning and pressure washing
+                photos from Hyderabad.
               </p>
-            ) : null}
-          </>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              {canRetrySync ? (
+                <button
+                  type="button"
+                  onClick={onRefresh}
+                  className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl border border-[#061525]/15 hover:bg-[#F5FAFF] text-sm font-semibold text-[#061525] whitespace-nowrap transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  Retry Sync
+                </button>
+              ) : null}
+              <a
+                href={placeUri}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl border border-[#061525]/15 hover:bg-[#F5FAFF] text-sm font-semibold text-[#061525] whitespace-nowrap transition-colors"
+              >
+                Open Google Profile
+                <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </a>
+              <a
+                href={photosUri}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#0077FF] hover:bg-[#0066db] text-white text-sm font-semibold whitespace-nowrap transition-colors"
+              >
+                <Camera className="w-4 h-4 shrink-0" aria-hidden="true" />
+                View Google Photos
+              </a>
+            </div>
+          </div>
         )}
       </div>
 
@@ -305,7 +540,7 @@ export function GoogleGallerySection({
             transition={{duration: 0.2}}
             role="dialog"
             aria-modal="true"
-            aria-label="PureFlow photo lightbox"
+            aria-label="Google Business photo lightbox"
             onTouchStart={(e) => {
               touchStartX.current = e.touches[0]?.clientX ?? null;
             }}
@@ -325,8 +560,7 @@ export function GoogleGallerySection({
             {/* Lightbox Top Bar */}
             <div className="flex items-center justify-between gap-4 text-[#F5FAFF]">
               <span className="font-mono-tabular text-xs sm:text-sm text-[#F5FAFF]/80">
-                {selectedIdx + 1} / {activeItems.length}
-                {activePhoto.title ? ` · ${activePhoto.title}` : ''}
+                {selectedIdx + 1} / {photos.length}
               </span>
 
               <div className="flex items-center gap-2">
@@ -356,7 +590,7 @@ export function GoogleGallerySection({
               }}
               className="relative flex-1 flex items-center justify-center overflow-auto my-4"
             >
-              {activeItems.length > 1 ? (
+              {photos.length > 1 ? (
                 <button
                   type="button"
                   onClick={showPrev}
@@ -369,7 +603,7 @@ export function GoogleGallerySection({
 
               <img
                 src={activePhoto.fullUrl}
-                alt={activePhoto.alt}
+                alt={`PureFlow verified Google photo ${selectedIdx + 1}`}
                 referrerPolicy="no-referrer"
                 onClick={() => setZoomed((z) => !z)}
                 className={`max-h-[75vh] w-auto object-contain rounded-lg transition-transform duration-300 cursor-zoom-in ${
@@ -377,7 +611,7 @@ export function GoogleGallerySection({
                 }`}
               />
 
-              {activeItems.length > 1 ? (
+              {photos.length > 1 ? (
                 <button
                   type="button"
                   onClick={showNext}
@@ -392,28 +626,24 @@ export function GoogleGallerySection({
             {/* Attribution Footer */}
             <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#F5FAFF]/75 border-t border-white/10 pt-3">
               <div>
-                {activePhoto.isLiveGoogle ? (
-                  activePhoto.authorName ? (
-                    <span>
-                      Photo attribution:{' '}
-                      {activePhoto.authorUri ? (
-                        <a
-                          href={activePhoto.authorUri}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[#00D4E8] underline"
-                        >
-                          {activePhoto.authorName}
-                        </a>
-                      ) : (
-                        activePhoto.authorName
-                      )}
-                    </span>
-                  ) : (
-                    <span>Verified Google Maps Photo</span>
-                  )
+                {activePhoto.authorAttributions[0] ? (
+                  <span>
+                    Photo attribution:{' '}
+                    {activePhoto.authorAttributions[0].uri ? (
+                      <a
+                        href={activePhoto.authorAttributions[0].uri}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[#00D4E8] underline"
+                      >
+                        {activePhoto.authorAttributions[0].displayName}
+                      </a>
+                    ) : (
+                      activePhoto.authorAttributions[0].displayName
+                    )}
+                  </span>
                 ) : (
-                  <span>{activePhoto.caption || 'PureFlow Equipment & Service Showcase'}</span>
+                  <span>Verified Google Maps Photo</span>
                 )}
               </div>
               <span className="text-[#F5FAFF]/50">Swipe or use arrow keys to navigate</span>

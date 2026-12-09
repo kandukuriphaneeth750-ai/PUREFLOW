@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react';
+import {APIProvider} from '@vis.gl/react-google-maps';
 import {AboutSection} from './components/AboutSection';
 import {ContactBookingSection} from './components/ContactBookingSection';
 import {FaqSection} from './components/FaqSection';
@@ -11,6 +12,9 @@ import {HeroSection} from './components/HeroSection';
 import {Navbar} from './components/Navbar';
 import {ServicesSection} from './components/ServicesSection';
 import {useGooglePlace} from './hooks/useGooglePlace';
+
+const MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '').trim();
+const HAS_VALID_MAPS_KEY = /^AIza[0-9A-Za-z_-]{20,}$/.test(MAPS_API_KEY);
 
 export default function App() {
   const {place, isLoading, status, refresh} = useGooglePlace();
@@ -30,6 +34,25 @@ export default function App() {
       canonical.href = `${window.location.origin}${window.location.pathname}`;
     }
   }, []);
+
+  const mainContent = (
+    <main>
+      <HeroSection />
+      <ServicesSection />
+      <AboutSection />
+      <GoogleGallerySection
+        place={place}
+        isLoading={isLoading}
+        status={status}
+        hasMapsSdk={HAS_VALID_MAPS_KEY && !mapsQuotaExceeded}
+        onRefresh={() => void refresh()}
+      />
+      <GoogleReviewsSection place={place} isLoading={isLoading} />
+      <GoogleMapSection place={place} isLoading={isLoading} />
+      <ContactBookingSection />
+      <FaqSection />
+    </main>
+  );
 
   return (
     <div className="min-h-screen bg-[#061525] text-[#F5FAFF]">
@@ -53,21 +76,13 @@ export default function App() {
 
       <Navbar />
 
-      <main>
-        <HeroSection />
-        <ServicesSection />
-        <AboutSection />
-        <GoogleGallerySection
-          place={place}
-          isLoading={isLoading}
-          status={status}
-          onRefresh={() => void refresh()}
-        />
-        <GoogleReviewsSection place={place} isLoading={isLoading} />
-        <GoogleMapSection place={place} isLoading={isLoading} />
-        <ContactBookingSection />
-        <FaqSection />
-      </main>
+      {HAS_VALID_MAPS_KEY ? (
+        <APIProvider apiKey={MAPS_API_KEY} language="en" region="IN">
+          {mainContent}
+        </APIProvider>
+      ) : (
+        mainContent
+      )}
 
       <Footer place={place} />
       <FloatingContactControls place={place} />

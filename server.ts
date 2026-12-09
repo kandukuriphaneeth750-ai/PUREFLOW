@@ -35,6 +35,9 @@ let resolvedPlaceIdCache: string | null =
     : null;
 
 let inFlightPlaceRequest: Promise<PlaceFetchResult> | null = null;
+let photoProxyQueue: Promise<void> = Promise.resolve();
+let photoQuotaBackoffUntil = 0;
+const PHOTO_QUOTA_BACKOFF_MS = 60_000;
 
 interface PlaceAuthorAttribution {
   displayName?: string;
@@ -547,7 +550,7 @@ async function startServer(): Promise<void> {
           "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
           "font-src 'self' https://fonts.gstatic.com data:",
           "img-src 'self' data: blob: https://*.googleusercontent.com https://*.gstatic.com https://maps.googleapis.com https://maps.gstatic.com",
-          "connect-src 'self' https://maps.googleapis.com https://places.googleapis.com",
+          "connect-src 'self' https://maps.googleapis.com https://places.googleapis.com https://placewidgets.googleapis.com",
           "frame-src 'self' https://maps.google.com https://www.google.com",
           "object-src 'none'",
           "base-uri 'self'",
@@ -630,38 +633,71 @@ async function startServer(): Promise<void> {
       return;
     }
 
+    // Halt immediately if Google recently returned 429/403 on Place Photos (no retry storm)
+    if (Date.now() < photoQuotaBackoffUntil) {
+      res.setHeader('Retry-After', '60');
+      res.status(429).json({error: 'Google Place photo quota temporarily reached.'});
+      return;
+    }
+
     const requestedWidth = Number(req.query.w);
     const maxWidthPx = Number.isFinite(requestedWidth)
       ? Math.min(1600, Math.max(240, Math.round(requestedWidth)))
       : 960;
 
-    try {
-      const mediaUrl = new URL(`https://places.googleapis.com/v1/${rawName}/media`);
-      mediaUrl.searchParams.set('maxWidthPx', String(maxWidthPx));
-      mediaUrl.searchParams.set('skipHttpRedirect', 'true');
+    // Serialize outgoing Place Photo media requests so concurrent image loads do not trigger 429 throttling
+    const runSerializedFetch = (): Promise<{status: number; safePhotoUri?: string}> => {
+      const task = photoProxyQueue.then(async () => {
+        if (Date.now() < photoQuotaBackoffUntil) {
+          return {status: 429};
+        }
 
-      const response = await fetch(mediaUrl.toString(), {
-        method: 'GET',
-        headers: buildGooglePlacesHeaders(apiKey, isBrowserKeyFallback),
-        signal: AbortSignal.timeout(8000),
+        const mediaUrl = new URL(`https://places.googleapis.com/v1/${rawName}/media`);
+        mediaUrl.searchParams.set('maxWidthPx', String(maxWidthPx));
+        mediaUrl.searchParams.set('skipHttpRedirect', 'true');
+
+        const response = await fetch(mediaUrl.toString(), {
+          method: 'GET',
+          headers: buildGooglePlacesHeaders(apiKey, isBrowserKeyFallback),
+          signal: AbortSignal.timeout(8000),
+        });
+
+        if (!response.ok) {
+          if (response.status === 429 || response.status === 403) {
+            photoQuotaBackoffUntil = Date.now() + PHOTO_QUOTA_BACKOFF_MS;
+            return {status: 429};
+          }
+          return {status: 502};
+        }
+
+        const payload = (await response.json()) as {photoUri?: string};
+        const safePhotoUri = sanitizeGooglePhotoRedirectUrl(payload.photoUri);
+        if (!safePhotoUri) {
+          return {status: 502};
+        }
+        return {status: 302, safePhotoUri};
       });
 
-      if (!response.ok) {
-        res.status(response.status === 429 ? 429 : 502).json({
-          error: 'Unable to load Google Place photo.',
-        });
+      photoProxyQueue = task.then(
+        () => undefined,
+        () => undefined
+      );
+      return task;
+    };
+
+    try {
+      const result = await runSerializedFetch();
+      if (result.status === 302 && result.safePhotoUri) {
+        res.setHeader('Cache-Control', 'private, max-age=300');
+        res.redirect(302, result.safePhotoUri);
         return;
       }
-
-      const payload = (await response.json()) as {photoUri?: string};
-      const safePhotoUri = sanitizeGooglePhotoRedirectUrl(payload.photoUri);
-      if (!safePhotoUri) {
-        res.status(502).json({error: 'Invalid photo media URI returned.'});
-        return;
+      if (result.status === 429) {
+        res.setHeader('Retry-After', '60');
       }
-
-      res.setHeader('Cache-Control', 'private, max-age=300');
-      res.redirect(302, safePhotoUri);
+      res.status(result.status).json({
+        error: 'Unable to load Google Place photo.',
+      });
     } catch {
       res.status(502).json({error: 'Failed to retrieve Google Place photo.'});
     }
