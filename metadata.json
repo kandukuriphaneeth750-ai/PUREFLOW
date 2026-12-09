@@ -1,0 +1,6 @@
+{
+  "name": "PureFlow Drain Cleaning & Pressure Washing",
+  "description": "24/7 professional drain cleaning, blocked drain removal, hydro-jetting, and pressure washing services in Hyderabad, Telangana.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
