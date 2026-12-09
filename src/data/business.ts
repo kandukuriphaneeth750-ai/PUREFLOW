@@ -29,7 +29,7 @@ export const VERIFIED_OFFICE_LOCATION = {
   directionsUrl:
     'https://www.google.com/maps/dir/?api=1&destination_place_id=ChIJBRsrQ_L4e6gRH07VKTongNc&destination=PureFlow+Drain+Cleaning+%26+Pressure+Washing+Services',
   embedUrl:
-    'https://maps.google.com/maps?q=PureFlow+Drain+Cleaning+%26+Pressure+Washing+Services,+Papi+Reddy+Nagar,+Kukatpally,+Hyderabad&ll=17.4956278,78.4317249&z=16&output=embed',
+    'https://www.google.com/maps/embed?origin=mfe&pb=!1m3!2m1!1sPureFlow+Drain+Cleaning+%26+Pressure+Washing+Services,+Kukatpally,+Hyderabad!6i16!3m1!1sen!5m1!1sen',
 } as const;
 
 export interface ShowcaseGalleryItem {
