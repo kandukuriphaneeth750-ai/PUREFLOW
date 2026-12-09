@@ -1,3 +1,10 @@
+import heroPressureWaterImg from '../assets/images/hero_pressure_water_1796816199572.jpg';
+import aboutPureflowCraftImg from '../assets/images/about_pureflow_craft_1796816201937.jpg';
+import serviceDrainJettingImg from '../assets/images/service_drain_jetting_1796816199425.jpg';
+import serviceSewerEquipmentImg from '../assets/images/service_sewer_equipment_1796816202641.jpg';
+import serviceExteriorFacadeImg from '../assets/images/service_exterior_facade_1796816201023.jpg';
+import serviceDrivewayWashImg from '../assets/images/service_driveway_wash_1796816201501.jpg';
+
 export const BUSINESS_INFO = {
   brandShort: 'PureFlow',
   name: 'PureFlow Drain Cleaning & Pressure Washing',
@@ -44,12 +51,12 @@ export interface PureFlowService {
 }
 
 export const HERO_IMAGE = {
-  src: '/src/assets/images/hero_pressure_water_1796816199572.jpg',
+  src: heroPressureWaterImg,
   alt: 'High-pressure crystalline water jet cleaning wet architectural stone in deep midnight lighting',
 };
 
 export const ABOUT_IMAGE = {
-  src: '/src/assets/images/about_pureflow_craft_1796816201937.jpg',
+  src: aboutPureflowCraftImg,
   alt: 'Clean water flowing smoothly through a brushed stainless-steel architectural floor drain',
 };
 
@@ -63,7 +70,7 @@ export const SERVICES: PureFlowService[] = [
     summary:
       'Thorough clearing of slow or clogged kitchen, bathroom, utility, and floor drainage lines to restore smooth everyday water flow.',
     highlights: ['Kitchen & bath lines', 'Grease & debris flushing', 'Residential & commercial'],
-    image: '/src/assets/images/service_drain_jetting_1796816199425.jpg',
+    image: serviceDrainJettingImg,
     imageAlt: 'Stainless steel hydro-jetting nozzle flushing a clean drainage channel',
     iconName: 'droplets',
     whatsappMessage:
@@ -79,7 +86,7 @@ export const SERVICES: PureFlowService[] = [
     summary:
       'Targeted mechanical and high-pressure clearing for stubborn obstructions causing standing water, foul odours, or backflow.',
     highlights: ['Stubborn clog removal', 'Odour & overflow relief', 'Minimal surface disruption'],
-    image: '/src/assets/images/service_sewer_equipment_1796816202641.jpg',
+    image: serviceSewerEquipmentImg,
     imageAlt: 'Industrial high-pressure drain cleaning hose reel and machined brass jetting nozzles',
     iconName: 'wrench',
     whatsappMessage:
@@ -94,7 +101,7 @@ export const SERVICES: PureFlowService[] = [
     summary:
       'Deep main-line cleaning for residential apartments, independent houses, and commercial premises experiencing recurring sewer backups.',
     highlights: ['Mainline descaling', 'Apartment & villa lines', 'Chamber & inspection line flush'],
-    image: '/src/assets/images/service_sewer_equipment_1796816202641.jpg',
+    image: serviceSewerEquipmentImg,
     imageAlt: 'Professional heavy-duty sewer jetting hose reel and fittings',
     iconName: 'waves',
     whatsappMessage:
@@ -109,7 +116,7 @@ export const SERVICES: PureFlowService[] = [
     summary:
       'Focused high-pressure water streams engineered to scour built-up silt, hardened grease, and mineral scale along pipe interiors.',
     highlights: ['360-degree nozzle flush', 'Clears compacted grease', 'Chemical-light water power'],
-    image: '/src/assets/images/service_drain_jetting_1796816199425.jpg',
+    image: serviceDrainJettingImg,
     imageAlt: 'High-pressure water jetting spray inside a stainless steel industrial drain',
     iconName: 'gauge',
     whatsappMessage:
@@ -125,7 +132,7 @@ export const SERVICES: PureFlowService[] = [
     summary:
       'Surface-safe pressure washing for home courtyards, compound walls, sit-outs, balconies, and pathways affected by monsoon algae and dust.',
     highlights: ['Algae & moss removal', 'Balconies & compound walls', 'Stone & tile-safe pressure'],
-    image: '/src/assets/images/service_exterior_facade_1796816201023.jpg',
+    image: serviceExteriorFacadeImg,
     imageAlt: 'Technician pressure washing modern residential granite steps and courtyard walkway',
     iconName: 'home',
     whatsappMessage:
@@ -140,7 +147,7 @@ export const SERVICES: PureFlowService[] = [
     summary:
       'Scheduled or off-hours exterior washing for storefronts, office plazas, loading bays, restaurant yards, and commercial walkways.',
     highlights: ['Flexible night scheduling', 'High-traffic grime removal', 'Clean storefront presentation'],
-    image: '/src/assets/images/service_driveway_wash_1796816201501.jpg',
+    image: serviceDrivewayWashImg,
     imageAlt: 'Commercial high-pressure wand rinsing wide stone pavers clean',
     iconName: 'building',
     whatsappMessage:
@@ -155,7 +162,7 @@ export const SERVICES: PureFlowService[] = [
     summary:
       'Deep surface washing for concrete driveways, interlocking pavers, apartment cellar parking, and ramps stained by tyre marks and mud.',
     highlights: ['Pavers & concrete ramps', 'Cellar & stilt parking', 'Oil, mud & dust rinse'],
-    image: '/src/assets/images/service_driveway_wash_1796816201501.jpg',
+    image: serviceDrivewayWashImg,
     imageAlt: 'High-pressure washer cleaning a contemporary stone paver driveway',
     iconName: 'car',
     whatsappMessage:
@@ -170,7 +177,7 @@ export const SERVICES: PureFlowService[] = [
     summary:
       'Restorative pressure cleaning for terraces, garden steps, granite walkways, poolside decks, and exterior stone flooring.',
     highlights: ['Terraces & patios', 'Slippery moss clearing', 'Granite & natural stone'],
-    image: '/src/assets/images/service_exterior_facade_1796816201023.jpg',
+    image: serviceExteriorFacadeImg,
     imageAlt: 'Sparkling clean wet granite steps and travertine outdoor walkway during pressure washing',
     iconName: 'sparkles',
     whatsappMessage:
@@ -185,7 +192,7 @@ export const SERVICES: PureFlowService[] = [
     summary:
       'Round-the-clock response for sudden drain overflows, backed-up main lines, and urgent waterlogging enquiries across Hyderabad.',
     highlights: ['Available 24/7 day & night', 'Direct phone & WhatsApp line', 'Residential & commercial urgent calls'],
-    image: '/src/assets/images/hero_pressure_water_1796816199572.jpg',
+    image: heroPressureWaterImg,
     imageAlt: 'Nighttime high-pressure water cleaning stream on dark architectural slate',
     iconName: 'siren',
     whatsappMessage:
