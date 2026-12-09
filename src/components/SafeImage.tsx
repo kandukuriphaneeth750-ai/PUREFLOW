@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {Droplets} from 'lucide-react';
 
 interface SafeImageProps {
@@ -8,6 +8,7 @@ interface SafeImageProps {
   loading?: 'lazy' | 'eager';
   fetchPriority?: 'high' | 'low' | 'auto';
   fallbackTitle?: string;
+  onImageError?: () => void;
 }
 
 export function SafeImage({
@@ -17,8 +18,13 @@ export function SafeImage({
   loading = 'lazy',
   fetchPriority,
   fallbackTitle,
+  onImageError,
 }: SafeImageProps) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   if (failed || !src) {
     return (
@@ -43,7 +49,10 @@ export function SafeImage({
       decoding="async"
       fetchPriority={fetchPriority}
       referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
+      onError={() => {
+        setFailed(true);
+        onImageError?.();
+      }}
       className={className}
     />
   );

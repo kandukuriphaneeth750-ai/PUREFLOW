@@ -423,19 +423,22 @@ async function fetchLiveGooglePlaceData(): Promise<PlaceFetchResult> {
         const match = PHOTO_RESOURCE_REGEX.exec(p.name);
         return Boolean(match && match[1] === placeId);
       })
-      .slice(0, 10)
-      .map((photo, idx) => ({
-        id: `gphoto-${idx}`,
-        widthPx: photo.widthPx || 1200,
-        heightPx: photo.heightPx || 900,
-        thumbUrl: `/api/google-place/photo?name=${encodeURIComponent(photo.name)}&w=720`,
-        fullUrl: `/api/google-place/photo?name=${encodeURIComponent(photo.name)}&w=1440`,
-        authorAttributions: (photo.authorAttributions || []).map((a) => ({
-          displayName: a.displayName || 'Google Maps Contributor',
-          uri: sanitizeSafeExternalUrl(a.uri),
-          photoUri: sanitizeSafeExternalUrl(a.photoUri),
-        })),
-      }));
+      .slice(0, 6)
+      .map((photo, idx) => {
+        const mediaProxyUrl = `/api/google-place/photo?name=${encodeURIComponent(photo.name)}&w=1200`;
+        return {
+          id: `gphoto-${idx}`,
+          widthPx: photo.widthPx || 1200,
+          heightPx: photo.heightPx || 900,
+          thumbUrl: mediaProxyUrl,
+          fullUrl: mediaProxyUrl,
+          authorAttributions: (photo.authorAttributions || []).map((a) => ({
+            displayName: a.displayName || 'Google Maps Contributor',
+            uri: sanitizeSafeExternalUrl(a.uri),
+            photoUri: sanitizeSafeExternalUrl(a.photoUri),
+          })),
+        };
+      });
 
     const reviews = (raw.reviews || []).map((r, idx) => ({
       id: r.name || `greview-${idx}`,
@@ -545,6 +548,7 @@ async function startServer(): Promise<void> {
           "font-src 'self' https://fonts.gstatic.com data:",
           "img-src 'self' data: blob: https://*.googleusercontent.com https://*.gstatic.com https://maps.googleapis.com https://maps.gstatic.com",
           "connect-src 'self' https://maps.googleapis.com https://places.googleapis.com",
+          "frame-src 'self' https://maps.google.com https://www.google.com",
           "object-src 'none'",
           "base-uri 'self'",
           "form-action 'self' https://wa.me",

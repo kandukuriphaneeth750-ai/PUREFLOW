@@ -8,12 +8,13 @@ import {
   useAdvancedMarkerRef,
 } from '@vis.gl/react-google-maps';
 import {Clock, ExternalLink, MapPin, Navigation, Phone} from 'lucide-react';
-import {BUSINESS_INFO, HYDERABAD_AREAS} from '../data/business';
+import {BUSINESS_INFO, HYDERABAD_AREAS, VERIFIED_OFFICE_LOCATION} from '../data/business';
 import type {GooglePlaceDetails} from '../types/googlePlace';
 import {ScrollRevealCopy, ScrollRevealHeading} from './ScrollRevealText';
 
 const GMP_ATTRIBUTION_ID = 'gmp_mcp_codeassist_v1_aistudio';
 const MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '').trim();
+const HAS_VALID_MAPS_KEY = /^AIza[0-9A-Za-z_-]{20,}$/.test(MAPS_API_KEY);
 const MAP_ID = (import.meta.env.VITE_GOOGLE_MAPS_MAP_ID || 'DEMO_MAP_ID').trim();
 
 interface OfficeMapMarkerProps {
@@ -72,11 +73,12 @@ interface GoogleMapSectionProps {
   isLoading: boolean;
 }
 
-export function GoogleMapSection({place, isLoading}: GoogleMapSectionProps) {
+export function GoogleMapSection({place}: GoogleMapSectionProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const [shouldRenderMap, setShouldRenderMap] = useState(false);
+  const [jsMapAuthFailed, setJsMapAuthFailed] = useState(false);
 
-  // Lazy-load Google Maps JS API only when the map section enters near-viewport
+  // Lazy-load interactive map when the section nears viewport
   useEffect(() => {
     const el = sectionRef.current;
     if (!el || shouldRenderMap) return;
@@ -93,18 +95,39 @@ export function GoogleMapSection({place, isLoading}: GoogleMapSectionProps) {
           observer.disconnect();
         }
       },
-      {rootMargin: '240px'}
+      {rootMargin: '260px'}
     );
 
     observer.observe(el);
     return () => observer.disconnect();
   }, [shouldRenderMap]);
 
-  const location = place?.location ?? null;
-  const businessName = place?.displayName || BUSINESS_INFO.name;
-  const verifiedAddress = place?.formattedAddress || null;
-  const directionsUri = place?.links.directionsUri || BUSINESS_INFO.googleMapsListingUrl;
+  // Listen for Google Maps JS API auth/quota failures so we seamlessly fall back to embedded Google Map
+  useEffect(() => {
+    const win = window as Window & {gm_authFailure?: () => void};
+    const prevAuthFailure = win.gm_authFailure;
+
+    win.gm_authFailure = () => {
+      setJsMapAuthFailed(true);
+      prevAuthFailure?.();
+    };
+
+    const onQuotaExceeded = () => setJsMapAuthFailed(true);
+    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
+
+    return () => {
+      win.gm_authFailure = prevAuthFailure;
+      window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
+    };
+  }, []);
+
+  const location = place?.location ?? VERIFIED_OFFICE_LOCATION.location;
+  const businessName = place?.displayName || VERIFIED_OFFICE_LOCATION.displayName;
+  const verifiedAddress = place?.formattedAddress || VERIFIED_OFFICE_LOCATION.formattedAddress;
+  const directionsUri = place?.links.directionsUri || VERIFIED_OFFICE_LOCATION.directionsUrl;
   const mapsListingUri = place?.googleMapsUri || BUSINESS_INFO.googleMapsListingUrl;
+
+  const useInteractiveJsSdk = shouldRenderMap && HAS_VALID_MAPS_KEY && !jsMapAuthFailed;
 
   return (
     <section
@@ -126,16 +149,16 @@ export function GoogleMapSection({place, isLoading}: GoogleMapSectionProps) {
           <ScrollRevealCopy delay={0.12}>
             <p className="mt-3 text-base text-[#F5FAFF]/72 leading-relaxed">
               Our verified office pin is resolved directly from PureFlow’s official Google Maps
-              listing, while our mobile teams serve residential and commercial properties throughout
-              Hyderabad.
+              listing in Kukatpally, while our mobile teams serve residential and commercial
+              properties throughout Hyderabad.
             </p>
           </ScrollRevealCopy>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-          {/* Interactive Google Map Canvas (CF2: explicit height container) */}
+          {/* Interactive Google Map Canvas (explicit height container, works on both Cloud Run & GitHub Pages) */}
           <div className="lg:col-span-7 rounded-2xl overflow-hidden border border-white/12 bg-[#0B1F36] h-[360px] sm:h-[430px] lg:h-auto lg:min-h-[440px] relative">
-            {shouldRenderMap && MAPS_API_KEY && location ? (
+            {useInteractiveJsSdk ? (
               <APIProvider apiKey={MAPS_API_KEY} language="en" region="IN">
                 <GoogleMap
                   defaultCenter={location}
@@ -153,42 +176,19 @@ export function GoogleMapSection({place, isLoading}: GoogleMapSectionProps) {
                   />
                 </GoogleMap>
               </APIProvider>
-            ) : isLoading ? (
+            ) : shouldRenderMap ? (
+              <iframe
+                title="PureFlow Drain Cleaning & Pressure Washing Services on Google Maps"
+                src={VERIFIED_OFFICE_LOCATION.embedUrl}
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                allowFullScreen
+                className="w-full h-full border-0"
+              />
+            ) : (
               <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-sm text-[#F5FAFF]/70 p-6">
                 <div className="w-8 h-8 rounded-full border-2 border-[#00D4E8] border-t-transparent animate-spin" />
-                <span>Resolving verified PureFlow location from Google Maps…</span>
-              </div>
-            ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center text-center p-8 bg-gradient-to-br from-[#0B1F36] via-[#061525] to-[#0a2342]">
-                <span className="w-12 h-12 rounded-2xl bg-[#0077FF]/20 border border-[#00D4E8]/35 flex items-center justify-center text-[#00D4E8] mb-4">
-                  <MapPin className="w-6 h-6" aria-hidden="true" />
-                </span>
-                <h3 className="font-display text-lg font-bold text-white">{businessName}</h3>
-                <p className="mt-2 text-sm text-[#F5FAFF]/72 max-w-md leading-relaxed">
-                  {verifiedAddress
-                    ? verifiedAddress
-                    : 'Open PureFlow’s verified Google Maps listing directly for exact turn-by-turn office directions in Hyderabad.'}
-                </p>
-                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-                  <a
-                    href={directionsUri}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#0077FF] hover:bg-[#0066db] text-white text-sm font-semibold whitespace-nowrap transition-colors"
-                  >
-                    <Navigation className="w-4 h-4" aria-hidden="true" />
-                    Get Directions
-                  </a>
-                  <a
-                    href={mapsListingUri}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl border border-white/15 hover:bg-white/10 text-[#F5FAFF] text-sm font-semibold whitespace-nowrap transition-colors"
-                  >
-                    Open in Google Maps
-                    <ExternalLink className="w-4 h-4" aria-hidden="true" />
-                  </a>
-                </div>
+                <span>Loading verified PureFlow location on Google Maps…</span>
               </div>
             )}
           </div>
@@ -208,8 +208,7 @@ export function GoogleMapSection({place, isLoading}: GoogleMapSectionProps) {
                   <div>
                     <dt className="text-xs text-[#F5FAFF]/55">Verified Office Address</dt>
                     <dd className="mt-0.5 text-[#F5FAFF]/90 leading-relaxed">
-                      {verifiedAddress ||
-                        'Available on PureFlow’s verified Google Maps listing (Hyderabad, Telangana)'}
+                      {verifiedAddress}
                     </dd>
                   </div>
                 </div>
