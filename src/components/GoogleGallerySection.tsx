@@ -193,20 +193,6 @@ export function GoogleGallerySection({
     [rawPhotos, failedPhotoIds]
   );
 
-  // Deduplicated verified Google photo contributors from live Place Details metadata
-  const verifiedContributors = useMemo(() => {
-    const seen = new Set<string>();
-    const list: Array<{displayName: string; uri?: string; photoUri?: string}> = [];
-    for (const photo of rawPhotos) {
-      for (const attr of photo.authorAttributions) {
-        if (!attr.displayName || seen.has(attr.displayName)) continue;
-        seen.add(attr.displayName);
-        list.push(attr);
-      }
-    }
-    return list;
-  }, [rawPhotos]);
-
   const markPhotoFailed = useCallback((photoId: string) => {
     setFailedPhotoIds((prev) => {
       if (prev[photoId]) return prev;
@@ -408,43 +394,7 @@ export function GoogleGallerySection({
             </div>
 
             <div className="lg:col-span-7 p-7 sm:p-9 flex flex-col justify-center gap-6">
-              <div>
-                <div className="flex items-center gap-2 text-sm font-semibold text-[#061525]">
-                  <GoogleWordmark />
-                  <span>Business Photos</span>
-                </div>
-
-                {verifiedContributors.length > 0 ? (
-                  <div className="mt-5">
-                    <p className="text-xs font-semibold text-[#061525]/60">
-                      Verified Google Photo Contributors
-                    </p>
-                    <div className="mt-3 flex flex-wrap gap-2.5">
-                      {verifiedContributors.map((contributor) => (
-                        <a
-                          key={contributor.displayName}
-                          href={contributor.uri || photosUri}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#F5FAFF] border border-[#061525]/10 hover:border-[#0077FF]/40 text-xs font-medium text-[#061525] transition-colors"
-                        >
-                          {contributor.photoUri ? (
-                            <img
-                              src={contributor.photoUri}
-                              alt=""
-                              referrerPolicy="no-referrer"
-                              className="w-5 h-5 rounded-full object-cover shrink-0"
-                            />
-                          ) : null}
-                          <span>{contributor.displayName}</span>
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-[#061525]/8">
+              <div className="flex flex-wrap items-center gap-3">
                 <a
                   href={photosUri}
                   target="_blank"
